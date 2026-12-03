@@ -1,37 +1,23 @@
 yaml
 name: Update Stock Data
-
 on:
   schedule:
-    # 台灣時間週一至週五 14:30 (UTC 06:30) 與 09:30 (UTC 01:30) 自動更新
     - cron: '30 1,6 * * 1-5'
-  workflow_dispatch: # 允許手動點擊按鈕立即更新
-
+  workflow_dispatch:
 permissions:
   contents: write
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Install dependencies
-        run: |
-          pip install yfinance pandas numpy
-
-      - name: Run data fetch script
-        run: python fetch_data.py
-
-      - name: Commit and push data.json
-        run: |
-          git config --local user.email "41898282+github-actions[bot]@://github.com"
-          git config --local user.name "github-actions[bot]"
+      - run: pip install yfinance pandas numpy
+      - run: python fetch_data.py
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
           git add data.json
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto update stock data" && git push)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update data" && git push)
