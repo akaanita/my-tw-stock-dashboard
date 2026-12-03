@@ -1,0 +1,190 @@
+html
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>專屬台股追蹤 × 國際形勢戰情室</title>
+  <script src="https://tailwindcss.com"></script>
+  <script src="https://jsdelivr.net"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased">
+  <div class="max-w-6xl mx-auto px-4 py-8">
+    <!-- 頂部標題列 -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+      <div>
+        <div class="flex items-center gap-3">
+          <h1 class="text-2xl md:text-3xl font-bold text-slate-900">📊 我的專屬台股 × 國際形勢戰情室</h1>
+          <span id="update-time" class="text-xs bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-full font-medium">載入中...</span>
+        </div>
+        <p class="text-sm text-slate-500 mt-1">追蹤標的：006208、2330、2454、0053、00981A、00918（每日自動更新）</p>
+      </div>
+      <!-- 總經快訊卡片 -->
+      <div id="macro-box" class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900">
+        正在讀取國際指標...
+      </div>
+    </div>
+
+    <!-- 核心追蹤標的卡片區 -->
+    <h2 class="text-lg font-bold text-slate-800 mb-3">🎯 核心追蹤標的（點擊卡片切換下方深度分析）</h2>
+    <div id="cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8"></div>
+
+    <!-- 單一個股深度分析與走勢圖 -->
+    <div id="detail-panel" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-8 hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 mb-5">
+        <div>
+          <h3 id="detail-title" class="text-xl font-bold text-slate-900"></h3>
+          <p id="detail-subtitle" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <span id="detail-score" class="px-3 py-1 rounded-full text-sm font-bold"></span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- 左側走勢圖 -->
+        <div class="lg:col-span-2">
+          <p class="text-xs font-semibold text-slate-500 mb-2">近 40 日收盤價走勢</p>
+          <div class="h-64">
+            <canvas id="priceChart"></canvas>
+          </div>
+        </div>
+        <!-- 右側技術數據與操作建議 -->
+        <div class="flex flex-col justify-between bg-slate-50 rounded-xl p-4 border border-slate-100">
+          <div>
+            <h4 class="text-sm font-bold text-slate-800 mb-3">📐 關鍵技術指標</h4>
+            <div id="detail-metrics" class="grid grid-cols-2 gap-2 text-xs"></div>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-200">
+            <h4 class="text-sm font-bold text-indigo-700 mb-1">💡 今日盤勢操作建議</h4>
+            <p id="detail-advice" class="text-xs text-slate-700 leading-relaxed"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 國際基準儀表 -->
+    <h2 class="text-lg font-bold text-slate-800 mb-3">🌐 國際基準與總經儀表</h2>
+    <div id="macro-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-8"></div>
+
+    <footer class="text-center text-xs text-slate-400 pt-4 border-t border-slate-200">
+      免責聲明：本儀表板數據由 GitHub Actions 自動抓取 Yahoo Finance 公開行情計算，僅供個人研究參考，不構成任何投資建議。
+    </footer>
+  </div>
+
+  <script>
+    let chartInstance = null;
+    let allStocks = [];
+
+    function formatChg(val) {
+      const sign = val > 0 ? '+' : '';
+      const color = val > 0 ? 'text-rose-600' : (val < 0 ? 'text-emerald-600' : 'text-slate-600');
+      return `<span class="font-semibold ${color}">${sign}${val.toFixed(2)}%</span>`;
+    }
+
+    function selectStock(index) {
+      const s = allStocks[index];
+      if (!s) return;
+      document.getElementById('detail-panel').classList.remove('hidden');
+      document.getElementById('detail-title').textContent = `${s.name} — 技術位階深度分析`;
+      document.getElementById('detail-subtitle').textContent = `最新交易日：${s.latest_date} ｜ 狀態：${s.status}`;
+      
+      const scoreEl = document.getElementById('detail-score');
+      scoreEl.textContent = `綜合評分 ${s.score} / 100 (${s.tag})`;
+      scoreEl.className = `px-3 py-1 rounded-full text-xs font-bold ${
+        s.score >= 75 ? 'bg-rose-100 text-rose-700' : (s.score >= 60 ? 'bg-amber-100 text-amber-700' : 'bg-slate-200 text-slate-700')
+      }`;
+
+      document.getElementById('detail-metrics').innerHTML = `
+        <div class="bg-white p-2 rounded border border-slate-200"><span class="text-slate-400">5日均線 (5MA)</span><div class="font-bold text-slate-800 mt-0.5">${s.ma5}</div></div>
+        <div class="bg-white p-2 rounded border border-slate-200"><span class="text-slate-400">月線 (20MA)</span><div class="font-bold text-slate-800 mt-0.5">${s.ma20}</div></div>
+        <div class="bg-white p-2 rounded border border-slate-200"><span class="text-slate-400">季線 (60MA)</span><div class="font-bold text-slate-800 mt-0.5">${s.ma60}</div></div>
+        <div class="bg-white p-2 rounded border border-slate-200"><span class="text-slate-400">RSI (14)</span><div class="font-bold text-slate-800 mt-0.5">${s.rsi}</div></div>
+        <div class="bg-white p-2 rounded border border-slate-200"><span class="text-slate-400">KD 指標</span><div class="font-bold text-slate-800 mt-0.5">K:${s.k} / D:${s.d}</div></div>
+        <div class="bg-white p-2 rounded border border-slate-200"><span class="text-slate-400">MACD 柱狀</span><div class="font-bold ${s.macd >= 0 ? 'text-rose-600' : 'text-emerald-600'} mt-0.5">${s.macd}</div></div>
+      `;
+      document.getElementById('detail-advice').textContent = s.advice;
+
+      const ctx = document.getElementById('priceChart').getContext('2d');
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: s.history_dates,
+          datasets: [{
+            label: `${s.name} 收盤價`,
+            data: s.history_prices,
+            borderColor: '#4f46e5',
+            backgroundColor: 'rgba(79, 70, 229, 0.08)',
+            borderWidth: 2,
+            fill: true,
+            tension: 0.25,
+            pointRadius: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { grid: { display: false } } }
+        }
+      });
+    }
+
+    async function loadData() {
+      try {
+        const res = await fetch('./data.json?t=' + Date.now());
+        if (!res.ok) throw new Error('尚未產生 data.json');
+        const data = await res.json();
+        document.getElementById('update-time').textContent = `最後更新：${data.updated_at}`;
+
+        // 總經區
+        const m = data.macros || {};
+        const tnx = m['^TNX'] ? `${m['^TNX'].price}%` : '--';
+        const twd = m['TWD=X'] ? `${m['TWD=X'].price}` : '--';
+        document.getElementById('macro-box').innerHTML = `<strong>總經觀察：</strong>美10年債殖利率 <b>${tnx}</b> ｜ 美元／台幣 <b>${twd}</b>`;
+
+        const macroGrid = document.getElementById('macro-grid');
+        macroGrid.innerHTML = Object.entries(m).map(([sym, item]) => `
+          <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm">
+            <div class="text-xs text-slate-500">${item.name} <span class="text-slate-400">(${sym})</span></div>
+            <div class="text-lg font-bold text-slate-900 mt-1">${item.price}</div>
+            <div class="text-xs mt-1">1D: ${formatChg(item.chg_1d)}</div>
+          </div>
+        `).join('');
+
+        // 個股卡片
+        allStocks = data.stocks || [];
+        const cardsGrid = document.getElementById('cards-grid');
+        cardsGrid.innerHTML = allStocks.map((s, idx) => {
+          const badgeClass = s.score >= 75 ? 'bg-rose-500 text-white' : (s.score >= 60 ? 'bg-amber-500 text-white' : 'bg-slate-500 text-white');
+          return `
+            <div onclick="selectStock(${idx})" class="cursor-pointer bg-white hover:border-indigo-400 transition rounded-2xl p-5 border border-slate-200 shadow-sm">
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-bold text-slate-900 text-base">${s.name}</span>
+                <span class="text-xs px-2.5 py-0.5 rounded-full font-semibold ${badgeClass}">${s.tag} (${s.score})</span>
+              </div>
+              <div class="flex items-baseline justify-between my-2">
+                <span class="text-2xl font-extrabold text-slate-900">${s.price.toLocaleString()}</span>
+                <span class="text-xs text-slate-500">5日 ${formatChg(s.chg_5d)}</span>
+              </div>
+              <div class="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
+                <span>${s.status}</span>
+                <span>波動 ${s.vol}%</span>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-1">日線：${s.latest_date} (${s.chg_1d >= 0 ? '+' : ''}${s.chg_1d}%)</div>
+            </div>
+          `;
+        }).join('');
+
+        if (allStocks.length > 0) selectStock(0);
+      } catch (err) {
+        document.getElementById('update-time').textContent = '等待首次資料更新';
+        document.getElementById('cards-grid').innerHTML = `
+          <div class="col-span-full bg-white p-6 rounded-xl border border-slate-200 text-sm text-slate-600">
+            網頁已成功部署！請前往 GitHub 專案上方的 <b>Actions</b> 分頁手動執行一次更新工作流程，數據就會立刻顯示在這裡。
+          </div>`;
+      }
+    }
+    loadData();
+  </script>
+</body>
+</html>
